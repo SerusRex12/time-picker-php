@@ -49,6 +49,7 @@ export class TimePickerElement extends HTMLElement {
         'label',
         'ok-label',
         'cancel-label',
+        'for',
     ];
     #internals;
     #root;
@@ -68,6 +69,7 @@ export class TimePickerElement extends HTMLElement {
     #dragging = false;
     #typed = '';
     #formDisabled = false;
+    #hostRoot = null;
     constructor() {
         super();
         this.#internals = typeof this.attachInternals === 'function' ? this.attachInternals() : null;
@@ -101,15 +103,28 @@ export class TimePickerElement extends HTMLElement {
         this.#dial.addEventListener('pointercancel', () => (this.#dragging = false));
         this.#ok.addEventListener('click', () => this.#commit());
         this.#cancel.addEventListener('click', () => this.close());
+        // A modal dialog's clicks shouldn't reach the page (e.g. a clickable
+        // wrapper around the field re-opening itself right after OK closes it).
+        // The backdrop is part of the dialog itself, so this covers it too.
+        this.#dialog.addEventListener('click', (e) => e.stopPropagation());
         this.#dialog.addEventListener('close', () => {
             this.#dragging = false;
             this.#typed = '';
+            this.#resolveForInput()?.focus();
             this.dispatchEvent(new Event('close', { bubbles: true, composed: true }));
         });
     }
     connectedCallback() {
         this.#renderField();
         this.#syncForm();
+        this.#hostRoot = this.getRootNode();
+        this.#hostRoot.addEventListener('click', this.#onRootClick);
+        this.#hostRoot.addEventListener('keydown', this.#onRootKeydown);
+    }
+    disconnectedCallback() {
+        this.#hostRoot?.removeEventListener('click', this.#onRootClick);
+        this.#hostRoot?.removeEventListener('keydown', this.#onRootKeydown);
+        this.#hostRoot = null;
     }
     attributeChangedCallback(name, oldValue, newValue) {
         if (oldValue === newValue)
@@ -179,6 +194,13 @@ export class TimePickerElement extends HTMLElement {
     set placeholder(v) {
         this.#setOptionalAttr('placeholder', v);
     }
+    /** Id of an input to attach to instead of drawing the element's own field. */
+    get for() {
+        return this.getAttribute('for') ?? '';
+    }
+    set for(v) {
+        this.#setOptionalAttr('for', v);
+    }
     /** True while the clock dialog is showing. */
     get isOpen() {
         return this.#dialog.open;
@@ -220,7 +242,11 @@ export class TimePickerElement extends HTMLElement {
     open() {
         if (this.#isDisabled() || this.#dialog.open)
             return;
-        this.#draft = this.#value ? { ...this.#value } : this.#startTime();
+        const forInput = this.#resolveForInput();
+        if (forInput?.disabled)
+            return;
+        const source = forInput ? parseTime(forInput.value) : this.#value;
+        this.#draft = source ? { ...source } : this.#startTime();
         this.#view = 'hour';
         this.#typed = '';
         this.#render();
@@ -245,6 +271,33 @@ export class TimePickerElement extends HTMLElement {
     // ---------- internals ----------
     #isDisabled() {
         return this.disabled || this.#formDisabled;
+    }
+    /** Resolves the `for` input by id, looked up fresh each time (it may render later or be swapped). */
+    #resolveForInput() {
+        const forId = this.getAttribute('for');
+        if (!forId)
+            return null;
+        const root = this.#hostRoot ?? this.getRootNode();
+        const found = root.getElementById?.(forId);
+        return found instanceof HTMLInputElement ? found : null;
+    }
+    #onRootClick = (e) => {
+        if (this.#matchesForTarget(e.target))
+            this.open();
+    };
+    #onRootKeydown = (e) => {
+        const ke = e;
+        if (!this.#matchesForTarget(ke.target))
+            return;
+        const isOpenKey = ke.key === 'Enter' || ke.key === ' ' || (ke.altKey && ke.key === 'ArrowDown');
+        if (!isOpenKey)
+            return;
+        ke.preventDefault();
+        this.open();
+    };
+    #matchesForTarget(target) {
+        const forId = this.getAttribute('for');
+        return !!forId && target instanceof HTMLElement && target.id === forId;
     }
     #setOptionalAttr(name, v) {
         if (v == null || v === '')
@@ -288,6 +341,12 @@ export class TimePickerElement extends HTMLElement {
         this.close();
         this.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         this.dispatchEvent(new Event('change', { bubbles: true }));
+        const forInput = this.#resolveForInput();
+        if (forInput) {
+            forInput.value = this.value;
+            forInput.dispatchEvent(new Event('input', { bubbles: true }));
+            forInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
     }
     #onSegmentKey(e, unit) {
         if (e.key === 'Enter') {
@@ -405,6 +464,11 @@ export class TimePickerElement extends HTMLElement {
         const internals = this.#internals;
         if (!internals)
             return;
+        if (this.hasAttribute('for')) {
+            internals.setFormValue?.(null);
+            internals.setValidity?.({});
+            return;
+        }
         internals.setFormValue?.(this.value || null);
         if (!internals.setValidity)
             return;

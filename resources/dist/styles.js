@@ -44,6 +44,7 @@ export const styles = /* css */ `
   }
 }
 :host([hidden]) { display: none; }
+:host([for]) .field { display: none; }
 
 button { font: inherit; color: inherit; }
 
