@@ -148,6 +148,7 @@ dialog::backdrop { background: var(--tp-backdrop); }
   font-weight: 600;
   cursor: pointer;
 }
+.actions .clear { margin-right: auto; }
 .actions .ok { background: var(--tp-primary); color: var(--tp-on-primary); }
 .actions button:disabled { opacity: 0.45; cursor: default; }
 `;

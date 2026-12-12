@@ -26,13 +26,14 @@ const TEMPLATE = `
     <g class="labels"></g>
   </svg>
   <div part="actions" class="actions">
+    <button type="button" part="clear" class="clear"></button>
     <button type="button" part="cancel" class="cancel"></button>
     <button type="button" part="ok" class="ok"></button>
   </div>
 </dialog>`;
 /**
  * <time-picker>: a clock-dial time picker. Value "HH:mm" (24-hour) or "".
- * Fires `input` and `change` when a time is confirmed with OK, `open` and
+ * Fires `input` and `change` on OK or Clear, `open` and
  * `close` around the dialog. Takes part in forms (name, required, min, max).
  */
 export class TimePickerElement extends HTMLElement {
@@ -49,6 +50,7 @@ export class TimePickerElement extends HTMLElement {
         'label',
         'ok-label',
         'cancel-label',
+        'clear-label',
         'for',
     ];
     #internals;
@@ -63,6 +65,7 @@ export class TimePickerElement extends HTMLElement {
     #labels;
     #ok;
     #cancel;
+    #clear;
     #value = null;
     #draft = { hour: 0, minute: 0 };
     #view = 'hour';
@@ -86,6 +89,7 @@ export class TimePickerElement extends HTMLElement {
         this.#labels = $('.labels');
         this.#ok = $('.ok');
         this.#cancel = $('.cancel');
+        this.#clear = $('.clear');
         this.#field.addEventListener('click', () => this.open());
         for (const seg of [this.#hourSeg, this.#minuteSeg]) {
             seg.addEventListener('click', () => this.#setView(seg.dataset['unit']));
@@ -103,10 +107,17 @@ export class TimePickerElement extends HTMLElement {
         this.#dial.addEventListener('pointercancel', () => (this.#dragging = false));
         this.#ok.addEventListener('click', () => this.#commit());
         this.#cancel.addEventListener('click', () => this.close());
+        this.#clear.addEventListener('click', () => this.#apply(null));
         // A modal dialog's clicks shouldn't reach the page (e.g. a clickable
         // wrapper around the field re-opening itself right after OK closes it).
         // The backdrop is part of the dialog itself, so this covers it too.
         this.#dialog.addEventListener('click', (e) => e.stopPropagation());
+        // Same for keys: Escape or Enter in here must not also close or submit
+        // whatever the page has around the picker. Stopping propagation leaves the
+        // browser's own handling (Escape closes this dialog) as it is.
+        for (const type of ['keydown', 'keyup', 'keypress']) {
+            this.#dialog.addEventListener(type, (e) => e.stopPropagation());
+        }
         this.#dialog.addEventListener('close', () => {
             this.#dragging = false;
             this.#typed = '';
@@ -335,7 +346,11 @@ export class TimePickerElement extends HTMLElement {
     #commit() {
         if (!this.#inRange(this.#draft))
             return;
-        this.#value = { ...this.#draft };
+        this.#apply({ ...this.#draft });
+    }
+    /** Stores a confirmed time (null = cleared), closes, and tells the page. */
+    #apply(time) {
+        this.#value = time;
         this.#renderField();
         this.#syncForm();
         this.close();
@@ -491,6 +506,7 @@ export class TimePickerElement extends HTMLElement {
         this.#field.setAttribute('aria-label', `${label}: ${this.#value ? text : 'not set'}`);
         this.#ok.textContent = this.getAttribute('ok-label') ?? 'OK';
         this.#cancel.textContent = this.getAttribute('cancel-label') ?? 'Cancel';
+        this.#clear.textContent = this.getAttribute('clear-label') ?? 'Clear';
     }
     #render() {
         const { hour, minute } = this.#draft;
@@ -564,6 +580,10 @@ export class TimePickerElement extends HTMLElement {
             return t;
         }));
         this.#ok.disabled = !isWithin(this.#draft, min, max);
+        // Clear is for optional fields, and only when there is something to clear.
+        const input = this.#resolveForInput();
+        const empty = input ? !input.value : !this.#value;
+        this.#clear.disabled = this.required || !!input?.required || empty;
     }
 }
 function range(from, to) {

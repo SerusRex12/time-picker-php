@@ -19,7 +19,7 @@ php artisan vendor:publish --tag=time-picker-assets
 <x-time-picker name="start" value="08:30" required />
 ```
 
-Every attribute you pass — `value`, `format`, `minute-step`, `min`, `max`, `disabled`, `required`, `name`, `placeholder`, `label`, `ok-label`, `cancel-label`, `for` — is forwarded as-is to the `<time-picker>` element, so this component stays in sync with the element's own attributes. See the [core project's README](https://github.com/SerusRex12/time-picker#readme) for what each one does, and for theming with `--tp-*` CSS custom properties.
+Every attribute you pass — `value`, `format`, `minute-step`, `min`, `max`, `disabled`, `required`, `name`, `placeholder`, `label`, `ok-label`, `cancel-label`, `clear-label`, `for` — is forwarded as-is to the `<time-picker>` element, so this component stays in sync with the element's own attributes. See the [core project's README](https://github.com/SerusRex12/time-picker#readme) for what each one does, and for theming with `--tp-*` CSS custom properties.
 
 The `<script type="module">` tag that defines the element is included automatically, once per page, no matter how many `<x-time-picker>` you use.
 
