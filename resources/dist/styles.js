@@ -104,6 +104,8 @@ dialog::backdrop { background: var(--tp-backdrop); }
   border-color: var(--tp-primary);
 }
 .seg:focus-visible { outline: 2px solid var(--tp-primary); outline-offset: 2px; }
+/* The active box already has a border; the dialog focuses it on open. */
+.seg.active:focus-visible { outline: none; }
 .colon { font-size: 40px; }
 .period { display: flex; flex-direction: column; gap: 4px; margin-left: 6px; }
 .period[hidden] { display: none; }
